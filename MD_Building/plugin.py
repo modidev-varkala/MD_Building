@@ -2,13 +2,14 @@ import math
 import os
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtGui import QIcon, QColor, QKeySequence
-from qgis.PyQt.QtWidgets import QAction, QMessageBox
+from qgis.PyQt.QtGui import QIcon, QColor, QKeySequence, QCursor
 from qgis.core import (
     Qgis, QgsWkbTypes, QgsPointXY, QgsGeometry, QgsFeature,
     QgsCoordinateTransform, QgsProject, QgsVectorLayer
 )
 from qgis.gui import QgsMapTool, QgsRubberBand
+
+from .compat import QAction, GEOM_LINE, GEOM_POLYGON, event_point
 
 
 class BuildingCaptureTool(QgsMapTool):
@@ -19,15 +20,15 @@ class BuildingCaptureTool(QgsMapTool):
         self.finished_callback = finished_callback
         self.points = []
         self.cursor_point = None
-        self.rubber = QgsRubberBand(self.canvas, QgsWkbTypes.LineGeometry)
+        self.rubber = QgsRubberBand(self.canvas, GEOM_LINE)
         self.rubber.setColor(QColor(230, 35, 35, 220))
         self.rubber.setFillColor(QColor(230, 35, 35, 35))
         self.rubber.setWidth(2)
-        self.rubber.setLineStyle(Qt.DashLine)
-        self.setCursor(Qt.CrossCursor)
+        self.rubber.setLineStyle(Qt.PenStyle.DashLine)
+        self.setCursor(QCursor(Qt.CursorShape.CrossCursor))
 
     def _xy(self, event):
-        return self.toMapCoordinates(event.pos())
+        return self.toMapCoordinates(event_point(event))
 
     @staticmethod
     def _project_to_axis(point, origin, axis):
@@ -59,7 +60,7 @@ class BuildingCaptureTool(QgsMapTool):
         return self._project_to_axis(raw, self.points[-1], axis)
 
     def _update_rubber(self, preview=None):
-        self.rubber.reset(QgsWkbTypes.LineGeometry)
+        self.rubber.reset(GEOM_LINE)
         pts = list(self.points)
         if preview is not None:
             if not pts or math.hypot(preview.x()-pts[-1].x(), preview.y()-pts[-1].y()) > 1e-8:
@@ -78,7 +79,7 @@ class BuildingCaptureTool(QgsMapTool):
         self._update_rubber(preview)
 
     def canvasPressEvent(self, event):
-        if event.button() == Qt.RightButton:
+        if event.button() == Qt.MouseButton.RightButton:
             if len(self.points) >= 3:
                 # The last LEFT-click is the user's approximate blue endpoint.
                 # Do not use the right-click location, which is only the finish command.
@@ -86,7 +87,7 @@ class BuildingCaptureTool(QgsMapTool):
             else:
                 self._cancel()
             return
-        if event.button() != Qt.LeftButton:
+        if event.button() != Qt.MouseButton.LeftButton:
             return
         raw = self._xy(event)
         p = raw if len(self.points) < 2 else self._constrained_point(raw)
@@ -97,17 +98,17 @@ class BuildingCaptureTool(QgsMapTool):
 
     def keyPressEvent(self, event):
         key = event.key()
-        if key == Qt.Key_Escape:
+        if key == Qt.Key.Key_Escape:
             event.accept()
             self._cancel()
-        elif key in (Qt.Key_Return, Qt.Key_Enter):
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             event.accept()
             if len(self.points) >= 3:
                 self._finish(self.points[-1])
             else:
                 self._message('Add at least three corners before finishing the building.')
-        elif key in (Qt.Key_Backspace, Qt.Key_Delete) or (
-                key == Qt.Key_Z and event.modifiers() & Qt.ControlModifier):
+        elif key in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete) or (
+                key == Qt.Key.Key_Z and bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)):
             event.accept()
             if self.points:
                 self.points.pop()
@@ -149,14 +150,14 @@ class BuildingCaptureTool(QgsMapTool):
         if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
             self._message('Select your existing polygon shapefile layer first.')
             return False
-        if QgsWkbTypes.geometryType(layer.wkbType()) != QgsWkbTypes.PolygonGeometry:
+        if QgsWkbTypes.geometryType(layer.wkbType()) != GEOM_POLYGON:
             self._message('The active layer is not a polygon layer. Select your building polygon shapefile.')
             return False
         project_crs = self.canvas.mapSettings().destinationCrs()
         layer_crs = layer.crs()
         geom = QgsGeometry(map_geom)
         if project_crs != layer_crs:
-            transform = QgsCoordinateTransform(project_crs, layer_crs, QgsProject.instance())
+            transform = QgsCoordinateTransform(project_crs, layer_crs, QgsProject.instance().transformContext())
             result = geom.transform(transform)
             if result != Qgis.GeometryOperationResult.Success:
                 self._message('Could not transform the outline to the active layer CRS.')
@@ -190,7 +191,7 @@ class BuildingCaptureTool(QgsMapTool):
         self.iface.messageBar().pushWarning('MD_Building', msg)
 
     def _cleanup(self):
-        self.rubber.reset(QgsWkbTypes.LineGeometry)
+        self.rubber.reset(GEOM_LINE)
 
     def _reset(self):
         self._cleanup()
@@ -227,7 +228,7 @@ class MD_Building:
             'Backspace to undo, Esc to cancel' % DEFAULT_SHORTCUT)
         self.action.setObjectName('mdBuildingAction')
         self.action.setShortcut(QKeySequence(DEFAULT_SHORTCUT))
-        self.action.setShortcutContext(Qt.ApplicationShortcut)
+        self.action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
         self.action.triggered.connect(self.start_capture)
         # Registers the action in Settings > Keyboard Shortcuts so the user can rebind it.
         self.iface.registerMainWindowAction(self.action, DEFAULT_SHORTCUT)
