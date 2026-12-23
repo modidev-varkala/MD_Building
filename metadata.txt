@@ -1,8 +1,9 @@
 [general]
 name=MD_Building
 qgisMinimumVersion=3.22
+qgisMaximumVersion=4.99
 description=Guided orthogonal building footprint digitizing with 90-degree corners and perpendicular closing snap.
-version=1.0.0
+version=1.2.0
 author=modidev
 email=
 about=MD_Building digitizes 90-degree building footprints directly into the active polygon layer. Left-click to add corners; right-click to finish.
@@ -12,4 +13,4 @@ experimental=False
 homepage=https://github.com/modidev-varkala/MD_Building
 repository=https://github.com/modidev-varkala/MD_Building
 tracker=https://github.com/modidev-varkala/MD_Building/issues
-changelog=1.0.0 - Added keyboard shortcuts (Ctrl+Alt+B to start; Enter, Backspace, Esc while digitizing)
+changelog=1.2.0 - QGIS 4 (Qt6) compatibility; still works on QGIS 3.22+. 1.1.0 - Tool stays active after finishing a building
